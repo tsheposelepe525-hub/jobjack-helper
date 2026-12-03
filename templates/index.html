@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jobjack Profile & Assessment Builder</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f6f9; color: #222; margin: 0; padding: 20px; }
+    .container { max-width: 720px; margin: 0 auto; background: #fff; padding: 25px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    h1 { color: #0f766e; margin-top: 0; }
+    label { display: block; font-weight: bold; margin-top: 14px; }
+    input, textarea { width: 100%; padding: 10px; margin-top: 6px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
+    button { background: #0f766e; color: #fff; border: none; padding: 14px 20px; font-size: 16px; font-weight: bold; border-radius: 6px; cursor: pointer; margin-top: 20px; width: 100%; }
+    button:hover { background: #115e59; }
+    .section { background: #f8fafc; border: 1px solid #e2e8f0; padding: 15px; border-radius: 8px; margin-top: 18px; }
+    .copy-btn { background: #334155; width: auto; padding: 6px 12px; font-size: 12px; margin-top: 8px; }
+    .quiz-option { display: block; margin: 8px 0; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; background: #fff; text-align: left; color: #222; font-weight: normal; font-size: 14px; }
+    .explanation { display: none; margin-top: 8px; padding: 10px; background: #ecfdf5; border-left: 4px solid #059669; font-size: 13px; }
+    #results { display: none; margin-top: 25px; }
+    #loading { display: none; text-align: center; font-weight: bold; color: #0f766e; margin-top: 15px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Jobjack Profile & Assessment Helper</h1>
+    <p>Generate a recruiter-ready Jobjack profile, video interview script, and practice assessment tailored to your target role.</p>
+
+    <form id="profile-form" onsubmit="event.preventDefault(); startPayment();">
+      <label for="email">Email Address</label>
+      <input type="email" id="email" required placeholder="you@example.com" />
+
+      <label for="full_name">Full Name</label>
+      <input type="text" id="full_name" required placeholder="e.g. Thabo Mokoena" />
+
+      <label for="target_role">Target Jobjack Role</label>
+      <input type="text" id="target_role" required placeholder="e.g. Retail Cashier, General Worker, Picker/Packer" />
+
+      <label for="experience">Past Work, Hustles, or Volunteering</label>
+      <textarea id="experience" rows="3" required placeholder="e.g. Helped at family spaza shop, stock counting, customer service"></textarea>
+
+      <label for="languages">Languages Spoken</label>
+      <input type="text" id="languages" required placeholder="e.g. English, isiZulu, Sesotho" />
+
+      <button type="submit" id="unlock-btn">Unlock Full Profile & Quiz (R20)</button>
+    </form>
+
+    <div id="loading">Verifying payment & generating your Jobjack profile...</div>
+
+    <div id="results">
+      <div class="section">
+        <h3>1. About Me (Copy & Paste into Jobjack)</h3>
+        <p id="about-me-text" style="white-space: pre-line;"></p>
+        <button class="copy-btn" onclick="copyText('about-me-text')">Copy About Me</button>
+      </div>
+
+      <div class="section">
+        <h3>2. Work Duties & Experience</h3>
+        <p id="work-duties-text" style="white-space: pre-line;"></p>
+        <button class="copy-btn" onclick="copyText('work-duties-text')">Copy Work Duties</button>
+      </div>
+
+      <div class="section">
+        <h3>3. Top Skills</h3>
+        <ul id="skills-list"></ul>
+      </div>
+
+      <div class="section">
+        <h3>4. Jobjack Situational Practice Quiz</h3>
+        <div id="quiz-container"></div>
+      </div>
+
+      <div class="section">
+        <h3>5. Video Interview Practice Question</h3>
+        <p id="video-question-text" style="white-space: pre-line;"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.addEventListener("DOMContentLoaded", () => {
+      const params = new URLSearchParams(window.location.search);
+      const reference = params.get("reference") || params.get("trxref");
+      const savedData = localStorage.getItem("jj_pending_profile");
+
+      if (reference && savedData) {
+        const parsed = JSON.parse(savedData);
+        document.getElementById("email").value = parsed.email;
+        document.getElementById("full_name").value = parsed.full_name;
+        document.getElementById("target_role").value = parsed.target_role;
+        document.getElementById("experience").value = parsed.experience;
+        document.getElementById("languages").value = parsed.languages;
+        localStorage.removeItem("jj_pending_profile");
+        window.history.replaceState({}, document.title, "/");
+        generateProfile(reference);
+      }
+    });
+
+    async function startPayment() {
+      const payload = {
+        email: document.getElementById("email").value,
+        full_name: document.getElementById("full_name").value,
+        target_role: document.getElementById("target_role").value,
+        experience: document.getElementById("experience").value,
+        languages: document.getElementById("languages").value
+      };
+
+      localStorage.setItem("jj_pending_profile", JSON.stringify(payload));
+      document.getElementById("unlock-btn").disabled = true;
+      document.getElementById("unlock-btn").innerText = "Redirecting to Paystack...";
+
+      try {
+        const formData = new FormData();
+        formData.append("email", payload.email);
+
+        const res = await fetch("/initialize-payment", { method: "POST", body: formData });
+        const data = await res.json();
+
+        if (!res.ok) throw new Error(data.detail || "Payment initialization failed.");
+
+        if (data.demo) {
+          generateProfile(data.reference);
+        } else {
+          window.location.href = data.authorization_url;
+        }
+      } catch (err) {
+        alert("Error: " + err.message);
+        document.getElementById("unlock-btn").disabled = false;
+        document.getElementById("unlock-btn").innerText = "Unlock Full Profile & Quiz (R20)";
+      }
+    }
+
+    async function generateProfile(reference) {
+      document.getElementById("loading").style.display = "block";
+      document.getElementById("unlock-btn").disabled = true;
+
+      const formData = new FormData();
+      formData.append("email", document.getElementById("email").value);
+      formData.append("full_name", document.getElementById("full_name").value);
+      formData.append("target_role", document.getElementById("target_role").value);
+      formData.append("experience", document.getElementById("experience").value);
+      formData.append("languages", document.getElementById("languages").value);
+      formData.append("reference", reference);
+
+      try {
+        const res = await fetch("/generate-profile", { method: "POST", body: formData });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || "Failed to generate profile.");
+        }
+        const data = await res.json();
+        renderResults(data);
+      } catch (error) {
+        alert("Error: " + error.message);
+      } finally {
+        document.getElementById("loading").style.display = "none";
+        document.getElementById("unlock-btn").disabled = false;
+        document.getElementById("unlock-btn").innerText = "Unlock Full Profile & Quiz (R20)";
+      }
+    }
+
+    function renderResults(data) {
+      document.getElementById("about-me-text").innerText = data.about_me;
+      document.getElementById("work-duties-text").innerText = data.work_duties;
+      document.getElementById("video-question-text").innerText = data.video_question_1;
+
+      const skillsList = document.getElementById("skills-list");
+      skillsList.innerHTML = "";
+      data.top_skills.forEach(skill => {
+        const li = document.createElement("li");
+        li.innerText = skill;
+        skillsList.appendChild(li);
+      });
+
+      const quizContainer = document.getElementById("quiz-container");
+      quizContainer.innerHTML = "";
+      data.practice_quiz.forEach((q, qIndex) => {
+        const qDiv = document.createElement("div");
+        qDiv.style.marginBottom = "18px";
+        qDiv.innerHTML = `<p><strong>${q.question}</strong></p>`;
+
+        const expDiv = document.createElement("div");
+        expDiv.className = "explanation";
+        expDiv.id = `exp-${qIndex}`;
+        expDiv.innerText = q.explanation;
+
+        q.options.forEach((opt, optIndex) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "quiz-option";
+          btn.innerText = opt;
+          btn.onclick = () => {
+            expDiv.style.display = "block";
+            if (optIndex === q.correct_index) {
+              btn.style.background = "#d1fae5";
+              btn.style.borderColor = "#059669";
+            } else {
+              btn.style.background = "#fee2e2";
+              btn.style.borderColor = "#dc2626";
+            }
+          };
+          qDiv.appendChild(btn);
+        });
+
+        qDiv.appendChild(expDiv);
+        quizContainer.appendChild(qDiv);
+      });
+
+      document.getElementById("results").style.display = "block";
+    }
+
+    function copyText(elementId) {
+      const text = document.getElementById(elementId).innerText;
+      navigator.clipboard.writeText(text);
+      alert("Copied to clipboard!");
+    }
+  </script>
+</body>
+</html>
