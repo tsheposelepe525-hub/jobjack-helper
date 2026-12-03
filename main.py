@@ -20,7 +20,6 @@ PAYSTACK_SECRET = raw_paystack_sec if raw_paystack_sec.startswith("sk_") else No
 raw_paystack_pub = os.getenv("PAYSTACK_PUBLIC_KEY", "").strip()
 PAYSTACK_PUBLIC = raw_paystack_pub if raw_paystack_pub.startswith("pk_") else "pk_test_demo_mode"
 
-# Replace with your real WhatsApp number (international format without +) and support email
 SUPPORT_WHATSAPP = os.getenv("SUPPORT_WHATSAPP", "27700000000")
 SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "support@jobjackhelper.co.za")
 
@@ -157,3 +156,4 @@ def build_demo_output(full_name: str, target_role: str, experience: str, languag
             f"Multilingual ({languages})"
         ],
         "cv_tips": {
+            "required_documents": [
